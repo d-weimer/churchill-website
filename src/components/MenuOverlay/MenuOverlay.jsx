@@ -5,23 +5,35 @@ import "./MenuOverlay.css";
 import closeIcon from "../../assets/menu-close.svg";
 import {
   getActiveSocialLinks,
+  fetchActiveSocialLinks,
   SOCIALS_UPDATED_EVENT,
 } from "../../data/socialLinks";
+import { SETTINGS_UPDATED_EVENT } from "../AdminSettings/AdminSettings";
 
 export default function MenuOverlay({ isOpen, onClose }) {
-  const [activeSocials, setActiveSocials] = useState(getActiveSocialLinks);
+  const [activeSocials, setActiveSocials] = useState(() =>
+    getActiveSocialLinks(),
+  );
 
   useEffect(() => {
-    const syncSocials = () => {
-      setActiveSocials(getActiveSocialLinks());
+    let isMounted = true;
+
+    const syncSocials = async () => {
+      const links = await fetchActiveSocialLinks();
+      if (isMounted) {
+        setActiveSocials(links);
+      }
     };
 
     syncSocials();
     window.addEventListener(SOCIALS_UPDATED_EVENT, syncSocials);
+    window.addEventListener(SETTINGS_UPDATED_EVENT, syncSocials);
     window.addEventListener("storage", syncSocials);
 
     return () => {
+      isMounted = false;
       window.removeEventListener(SOCIALS_UPDATED_EVENT, syncSocials);
+      window.removeEventListener(SETTINGS_UPDATED_EVENT, syncSocials);
       window.removeEventListener("storage", syncSocials);
     };
   }, []);
