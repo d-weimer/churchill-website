@@ -10,40 +10,21 @@ import AdminContactModal from "../AdminContactModal/AdminContactModal";
 import AdminAccount from "../AdminAccount/AdminAccount";
 import AdminPosts from "../AdminPosts/AdminPosts";
 import AdminSettings from "../AdminSettings/AdminSettings";
-import {
-  CREDENTIALS_UPDATED_EVENT,
-  getStoredAdminCredentials,
-} from "../AdminContactInfo/AdminContactInfo";
+import { CREDENTIALS_UPDATED_EVENT } from "../AdminContactInfo/AdminContactInfo";
+import { apiRequest } from "../../utils/api";
 
-const AUTH_SESSION_KEY = "tec_admin_authenticated";
-const SESSION_EMAIL_KEY = "tec_admin_session_email";
-
-function readAuthSession() {
-  try {
-    return window.sessionStorage.getItem(AUTH_SESSION_KEY) === "true";
-  } catch {
-    return false;
-  }
-}
-
-function readSessionEmail() {
-  try {
-    const saved = window.sessionStorage.getItem(SESSION_EMAIL_KEY);
-    if (saved && saved.trim()) {
-      return saved.trim();
-    }
-  } catch {
-    // Ignore storage errors in restricted browsing modes
-  }
-  return getStoredAdminCredentials().email;
-}
+const DEFAULT_ADMIN_EMAIL = (
+  import.meta.env.VITE_ADMIN_USER || "thomas@example.com"
+).trim();
 
 function AdminPanel() {
-  const [isAuthenticated, setIsAuthenticated] = useState(readAuthSession);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [isSubmittingLogin, setIsSubmittingLogin] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
-  const [activeEmail, setActiveEmail] = useState(readSessionEmail);
+  const [activeEmail, setActiveEmail] = useState(DEFAULT_ADMIN_EMAIL);
 
   const [activeSection, setActiveSection] = useState("account");
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -52,36 +33,57 @@ function AdminPanel() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const syncActiveEmail = () => {
-      const latestEmail = getStoredAdminCredentials().email;
-      setActiveEmail((prev) => {
-        if (!isAuthenticated) {
-          return latestEmail;
+    let isMounted = true;
+
+    const verifySession = async () => {
+      try {
+        const data = await apiRequest("/auth/me");
+        if (!isMounted) return;
+        setIsAuthenticated(true);
+        if (data?.email) {
+          setActiveEmail(data.email);
         }
-        try {
-          const sessionEmail = window.sessionStorage.getItem(SESSION_EMAIL_KEY);
-          return sessionEmail && sessionEmail.trim()
-            ? sessionEmail.trim()
-            : latestEmail;
-        } catch {
-          return prev || latestEmail;
+      } catch {
+        if (!isMounted) return;
+        setIsAuthenticated(false);
+      } finally {
+        if (isMounted) {
+          setIsCheckingSession(false);
         }
-      });
+      }
     };
 
-    window.addEventListener(CREDENTIALS_UPDATED_EVENT, syncActiveEmail);
-    window.addEventListener("storage", syncActiveEmail);
+    verifySession();
     return () => {
-      window.removeEventListener(CREDENTIALS_UPDATED_EVENT, syncActiveEmail);
-      window.removeEventListener("storage", syncActiveEmail);
+      isMounted = false;
     };
-  }, [isAuthenticated]);
+  }, []);
+
+  useEffect(() => {
+    const handleCredentialsUpdated = (event) => {
+      const nextEmail = event?.detail?.email;
+      if (typeof nextEmail === "string" && nextEmail.trim()) {
+        setActiveEmail(nextEmail.trim());
+      }
+    };
+
+    window.addEventListener(
+      CREDENTIALS_UPDATED_EVENT,
+      handleCredentialsUpdated,
+    );
+    return () => {
+      window.removeEventListener(
+        CREDENTIALS_UPDATED_EVENT,
+        handleCredentialsUpdated,
+      );
+    };
+  }, []);
 
   const handleCloseAdmin = () => {
     navigate("/");
   };
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     const trimmedEmail = email.trim();
     const trimmedPassword = password.trim();
@@ -91,41 +93,49 @@ function AdminPanel() {
       return;
     }
 
-    const activeCredentials = getStoredAdminCredentials();
-
-    if (
-      trimmedEmail.toLowerCase() !== activeCredentials.email.toLowerCase() ||
-      trimmedPassword !== activeCredentials.password
-    ) {
-      setAuthError("Invalid email or password.");
-      return;
-    }
+    setIsSubmittingLogin(true);
+    setAuthError("");
 
     try {
-      window.sessionStorage.setItem(AUTH_SESSION_KEY, "true");
-      window.sessionStorage.setItem(SESSION_EMAIL_KEY, trimmedEmail);
-    } catch {
-      // Ignore storage errors in restricted browsing modes
-    }
+      const data = await apiRequest("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({
+          email: trimmedEmail,
+          password: trimmedPassword,
+        }),
+      });
 
-    setActiveEmail(trimmedEmail);
-    setAuthError("");
-    setPassword("");
-    setIsAuthenticated(true);
+      setActiveEmail(data?.email || trimmedEmail);
+      setPassword("");
+      setIsAuthenticated(true);
+    } catch (err) {
+      setAuthError(err.message || "Invalid email or password.");
+    } finally {
+      setIsSubmittingLogin(false);
+    }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     try {
-      window.sessionStorage.removeItem(AUTH_SESSION_KEY);
-      window.sessionStorage.removeItem(SESSION_EMAIL_KEY);
+      await apiRequest("/auth/logout", { method: "POST" });
     } catch {
-      // Ignore storage errors
+      // Clear client state even if the request encounters an error
     }
     setIsAuthenticated(false);
-    setActiveEmail(getStoredAdminCredentials().email);
     setPassword("");
     setActiveSection("account");
   };
+
+  if (isCheckingSession) {
+    return (
+      <div className="admin-panel admin-panel--login">
+        <div className="admin-login-card">
+          <p className="admin-login-card__eyebrow">ADMIN PANEL</p>
+          <p className="admin-login-card__subtitle">Checking session...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return (
@@ -169,8 +179,12 @@ function AdminPanel() {
             )}
 
             <div className="admin-login-form__actions">
-              <button type="submit" className="admin-login-form__submit">
-                Log In
+              <button
+                type="submit"
+                className="admin-login-form__submit"
+                disabled={isSubmittingLogin}
+              >
+                {isSubmittingLogin ? "Logging In..." : "Log In"}
               </button>
               <button
                 type="button"

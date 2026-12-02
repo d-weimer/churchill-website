@@ -2,10 +2,8 @@ import { useEffect, useState } from "react";
 
 import "./AdminSocialLinks.css";
 import { postsApi } from "../../data/postsData";
-import {
-  SOCIALS_STORAGE_KEY,
-  SOCIALS_UPDATED_EVENT,
-} from "../../data/socialLinks";
+import { settingsApi } from "../../data/settingsData";
+import { SOCIALS_UPDATED_EVENT } from "../../data/socialLinks";
 
 const INITIAL_SOCIALS = {
   instagram: "",
@@ -15,25 +13,35 @@ const INITIAL_SOCIALS = {
   spotify: "",
 };
 
-function readSavedSocials() {
-  try {
-    const raw = window.localStorage.getItem(SOCIALS_STORAGE_KEY);
-    if (!raw) return { ...INITIAL_SOCIALS };
-    const parsed = JSON.parse(raw);
-    return {
-      ...INITIAL_SOCIALS,
-      ...(parsed && typeof parsed === "object" ? parsed : {}),
-    };
-  } catch {
-    return { ...INITIAL_SOCIALS };
-  }
-}
-
 function AdminSocialLinks() {
-  const [socials, setSocials] = useState(readSavedSocials);
+  const [socials, setSocials] = useState(INITIAL_SOCIALS);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    setSocials(readSavedSocials());
+    let isMounted = true;
+
+    const loadSocials = async () => {
+      try {
+        const settings = await settingsApi.getSettings();
+        if (!isMounted) return;
+        setSocials({
+          ...INITIAL_SOCIALS,
+          ...(settings?.socials && typeof settings.socials === "object"
+            ? settings.socials
+            : {}),
+        });
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    loadSocials();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const handleSubmit = async (e) => {
@@ -46,19 +54,36 @@ function AdminSocialLinks() {
       spotify: (socials.spotify || "").trim(),
     };
 
-    window.localStorage.setItem(
-      SOCIALS_STORAGE_KEY,
-      JSON.stringify(normalized),
-    );
-    window.dispatchEvent(
-      new CustomEvent(SOCIALS_UPDATED_EVENT, { detail: normalized }),
-    );
-    setSocials(normalized);
+    setIsSaving(true);
+    try {
+      const currentSettings = await settingsApi.getSettings();
+      await settingsApi.saveSettings({
+        ...currentSettings,
+        socials: normalized,
+      });
 
-    await postsApi.syncFromSocialLinks(normalized);
-    console.log("Saved social links:", normalized);
-    alert("Social links updated successfully!");
+      window.dispatchEvent(
+        new CustomEvent(SOCIALS_UPDATED_EVENT, { detail: normalized }),
+      );
+      setSocials(normalized);
+
+      await postsApi.syncFromSocialLinks(normalized);
+      alert("Social links updated successfully!");
+    } catch (err) {
+      alert(err.message || "Failed to save social links.");
+    } finally {
+      setIsSaving(false);
+    }
   };
+
+  if (isLoading) {
+    return (
+      <section className="social-links-form">
+        <h3>Link Socials</h3>
+        <p>Loading social links...</p>
+      </section>
+    );
+  }
 
   return (
     <section className="social-links-form">
@@ -124,8 +149,12 @@ function AdminSocialLinks() {
             }
           />
         </div>
-        <button type="submit" className="social-links-form__submit-btn">
-          Save Social Links
+        <button
+          type="submit"
+          className="social-links-form__submit-btn"
+          disabled={isSaving}
+        >
+          {isSaving ? "Saving..." : "Save Social Links"}
         </button>
       </form>
     </section>

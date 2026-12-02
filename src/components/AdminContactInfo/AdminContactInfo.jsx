@@ -1,69 +1,46 @@
 import { useEffect, useState } from "react";
 
 import "./AdminContactInfo.css";
+import { apiRequest } from "../../utils/api";
 
-export const CREDENTIALS_STORAGE_KEY = "tec_admin_credentials";
 export const CREDENTIALS_UPDATED_EVENT = "tec_admin_credentials_updated";
 
-const DEFAULT_TEST_EMAIL = (
+const DEFAULT_ADMIN_EMAIL = (
   import.meta.env.VITE_ADMIN_USER || "thomas@example.com"
 ).trim();
-const DEFAULT_TEST_PASS = (
-  import.meta.env.VITE_ADMIN_PASS || "TestPass123!"
-).trim();
-
-export function getStoredAdminCredentials() {
-  try {
-    const raw = window.localStorage.getItem(CREDENTIALS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") {
-        const email =
-          typeof parsed.email === "string" && parsed.email.trim()
-            ? parsed.email.trim()
-            : DEFAULT_TEST_EMAIL;
-        const password =
-          typeof parsed.password === "string" && parsed.password.trim()
-            ? parsed.password
-            : DEFAULT_TEST_PASS;
-        return { email, password };
-      }
-    }
-  } catch {
-    // Fall back to default test credentials if storage is unavailable
-  }
-
-  return {
-    email: DEFAULT_TEST_EMAIL,
-    password: DEFAULT_TEST_PASS,
-  };
-}
 
 function AdminContactInfo() {
-  const [formState, setFormState] = useState(() => ({
-    email: getStoredAdminCredentials().email,
+  const [formState, setFormState] = useState({
+    email: DEFAULT_ADMIN_EMAIL,
     currentPassword: "",
     newPassword: "",
-  }));
+  });
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    const syncEmail = () => {
-      const stored = getStoredAdminCredentials();
-      setFormState((prev) => ({
-        ...prev,
-        email: stored.email,
-      }));
+    let isMounted = true;
+
+    const loadCurrentAdmin = async () => {
+      try {
+        const data = await apiRequest("/auth/me");
+        if (isMounted && data?.email) {
+          setFormState((prev) => ({
+            ...prev,
+            email: data.email,
+          }));
+        }
+      } catch {
+        // Keep fallback email if session check fails
+      }
     };
 
-    window.addEventListener(CREDENTIALS_UPDATED_EVENT, syncEmail);
-    window.addEventListener("storage", syncEmail);
+    loadCurrentAdmin();
     return () => {
-      window.removeEventListener(CREDENTIALS_UPDATED_EVENT, syncEmail);
-      window.removeEventListener("storage", syncEmail);
+      isMounted = false;
     };
   }, []);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     const trimmedEmail = formState.email.trim();
@@ -75,40 +52,46 @@ function AdminContactInfo() {
       return;
     }
 
-    const activeCredentials = getStoredAdminCredentials();
-
-    if (enteredCurrentPassword !== activeCredentials.password) {
-      alert("Current password is incorrect.");
+    if (!enteredCurrentPassword) {
+      alert("Please enter your current password.");
       return;
     }
 
-    const updatedCredentials = {
-      email: trimmedEmail,
-      password: trimmedNewPassword || activeCredentials.password,
-    };
-
+    setIsSubmitting(true);
     try {
-      window.localStorage.setItem(
-        CREDENTIALS_STORAGE_KEY,
-        JSON.stringify(updatedCredentials),
-      );
+      const payload = {
+        currentPassword: enteredCurrentPassword,
+        newEmail: trimmedEmail,
+      };
+      if (trimmedNewPassword) {
+        payload.newPassword = trimmedNewPassword;
+      }
+
+      const updated = await apiRequest("/auth/credentials", {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      });
+
+      const nextEmail = updated?.email || trimmedEmail;
+
       window.dispatchEvent(
         new CustomEvent(CREDENTIALS_UPDATED_EVENT, {
-          detail: { email: updatedCredentials.email },
+          detail: { email: nextEmail },
         }),
       );
-    } catch {
-      alert("Unable to save credentials in browser storage.");
-      return;
+
+      setFormState({
+        email: nextEmail,
+        currentPassword: "",
+        newPassword: "",
+      });
+
+      alert("Login credentials updated successfully!");
+    } catch (err) {
+      alert(err.message || "Unable to update credentials.");
+    } finally {
+      setIsSubmitting(false);
     }
-
-    setFormState({
-      email: updatedCredentials.email,
-      currentPassword: "",
-      newPassword: "",
-    });
-
-    alert("Login credentials updated successfully!");
   };
 
   return (
@@ -156,8 +139,12 @@ function AdminContactInfo() {
             }
           />
         </div>
-        <button type="submit" className="contact-info-form__submit-btn">
-          Save Credentials
+        <button
+          type="submit"
+          className="contact-info-form__submit-btn"
+          disabled={isSubmitting}
+        >
+          {isSubmitting ? "Saving..." : "Save Credentials"}
         </button>
       </form>
     </section>

@@ -18,6 +18,7 @@ import { settingsApi } from "../../data/settingsData";
 import { SETTINGS_UPDATED_EVENT } from "../AdminSettings/AdminSettings";
 import {
   getActiveSocialLinks,
+  fetchActiveSocialLinks,
   SOCIALS_UPDATED_EVENT,
 } from "../../data/socialLinks";
 
