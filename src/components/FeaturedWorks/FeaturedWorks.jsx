@@ -33,6 +33,17 @@ export default function FeaturedWorks() {
     };
   }, []);
 
+  function resolvePostImage(post) {
+    if (post.thumbnailUrl) return post.thumbnailUrl;
+    const ytMatch = (post.url || "").match(
+      /(?:youtube\.com\/watch\?v=|youtu\.be\/)([A-Za-z0-9_-]{6,})/i,
+    );
+    if (ytMatch) {
+      return `https://i.ytimg.com/vi/${ytMatch[1]}/hqdefault.jpg`;
+    }
+    return "";
+  }
+
   return (
     <div className="featured-works-wrapper">
       <ContentSection title="Featured Works">
@@ -46,6 +57,7 @@ export default function FeaturedWorks() {
               description={post.category || post.platform || ""}
               mediaClass={`placeholder-${(idx % 4) + 1}`}
               link={post.url || undefined}
+              imageUrl={resolvePostImage(post)}
             />
           ))
         )}
