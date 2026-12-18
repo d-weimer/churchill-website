@@ -5,13 +5,9 @@ import { apiRequest } from "../../utils/api";
 
 export const CREDENTIALS_UPDATED_EVENT = "tec_admin_credentials_updated";
 
-const DEFAULT_ADMIN_EMAIL = (
-  import.meta.env.VITE_ADMIN_USER || "thomas@example.com"
-).trim();
-
 function AdminContactInfo() {
   const [formState, setFormState] = useState({
-    email: DEFAULT_ADMIN_EMAIL,
+    email: "",
     currentPassword: "",
     newPassword: "",
   });
@@ -23,14 +19,15 @@ function AdminContactInfo() {
     const loadCurrentAdmin = async () => {
       try {
         const data = await apiRequest("/auth/me");
-        if (isMounted && data?.email) {
+        const currentEmail = data?.user?.email || data?.email;
+        if (isMounted && currentEmail) {
           setFormState((prev) => ({
             ...prev,
-            email: data.email,
+            email: currentEmail,
           }));
         }
       } catch {
-        // Keep fallback email if session check fails
+        // Leave blank if session check fails
       }
     };
 
@@ -60,8 +57,8 @@ function AdminContactInfo() {
     setIsSubmitting(true);
     try {
       const payload = {
+        email: trimmedEmail,
         currentPassword: enteredCurrentPassword,
-        newEmail: trimmedEmail,
       };
       if (trimmedNewPassword) {
         payload.newPassword = trimmedNewPassword;
@@ -72,7 +69,7 @@ function AdminContactInfo() {
         body: JSON.stringify(payload),
       });
 
-      const nextEmail = updated?.email || trimmedEmail;
+      const nextEmail = updated?.user?.email || updated?.email || trimmedEmail;
 
       window.dispatchEvent(
         new CustomEvent(CREDENTIALS_UPDATED_EVENT, {
