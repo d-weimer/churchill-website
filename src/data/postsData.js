@@ -43,7 +43,7 @@ function buildSocialPost(link) {
 }
 
 export const postsApi = {
-  getPosts: async ({ includeDrafts = true } = {}) => {
+  getPosts: async ({ includeDrafts = false } = {}) => {
     try {
       const endpoint = includeDrafts ? "/posts/all" : "/posts";
       const posts = await apiRequest(endpoint);

@@ -19,7 +19,7 @@ export default function AdminPosts() {
   });
 
   const loadPosts = async () => {
-    const data = await postsApi.getPosts();
+    const data = await postsApi.getPosts({ includeDrafts: true });
     setPosts(data);
   };
 

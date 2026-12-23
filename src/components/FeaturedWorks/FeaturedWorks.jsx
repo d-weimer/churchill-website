@@ -11,7 +11,7 @@ export default function FeaturedWorks() {
     let isMounted = true;
 
     const loadFeatured = async () => {
-      const allPosts = await postsApi.getPosts();
+      const allPosts = await postsApi.getPosts({ includeDrafts: false });
       if (!isMounted) return;
 
       const starred = (Array.isArray(allPosts) ? allPosts : []).filter(
