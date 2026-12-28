@@ -3,6 +3,49 @@ import "./MainBackground.css";
 import { settingsApi } from "../../data/settingsData";
 import { SETTINGS_UPDATED_EVENT } from "../AdminSettings/AdminSettings";
 
+const ytReadyQueue = [];
+let ytApiLoading = false;
+
+function enqueueYouTubeInit(callback) {
+  if (window.YT && window.YT.Player) {
+    callback();
+    return () => {};
+  }
+
+  ytReadyQueue.push(callback);
+
+  if (!ytApiLoading) {
+    ytApiLoading = true;
+    const prevCallback = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      if (typeof prevCallback === "function") {
+        prevCallback();
+      }
+      while (ytReadyQueue.length > 0) {
+        const fn = ytReadyQueue.shift();
+        try {
+          fn();
+        } catch {}
+      }
+    };
+
+    if (!document.getElementById("youtube-iframe-api")) {
+      const tag = document.createElement("script");
+      tag.id = "youtube-iframe-api";
+      tag.src = "https://www.youtube.com/iframe_api";
+      const firstScript = document.getElementsByTagName("script")[0];
+      firstScript.parentNode.insertBefore(tag, firstScript);
+    }
+  }
+
+  return () => {
+    const idx = ytReadyQueue.indexOf(callback);
+    if (idx !== -1) {
+      ytReadyQueue.splice(idx, 1);
+    }
+  };
+}
+
 function getYouTubeId(url) {
   if (!url) return null;
   const regExp =
@@ -24,6 +67,21 @@ function getVimeoId(url) {
 function YouTubeBackgroundPlayer({ youtubeId, isActive }) {
   const containerRef = useRef(null);
   const playerRef = useRef(null);
+  const isActiveRef = useRef(isActive);
+
+  useEffect(() => {
+    isActiveRef.current = isActive;
+    const player = playerRef.current;
+    if (!player) return;
+    try {
+      if (isActive) {
+        player.mute?.();
+        player.playVideo?.();
+      } else {
+        player.pauseVideo?.();
+      }
+    } catch {}
+  }, [isActive, youtubeId]);
 
   useEffect(() => {
     if (!youtubeId || !containerRef.current) return;
@@ -31,7 +89,7 @@ function YouTubeBackgroundPlayer({ youtubeId, isActive }) {
     let isMounted = true;
 
     const initPlayer = () => {
-      if (!isMounted || !containerRef.current) return;
+      if (!isMounted || !containerRef.current || !window.YT?.Player) return;
       containerRef.current.innerHTML = "";
       const divId = `yt-player-${youtubeId}-${Math.random().toString(36).substring(7)}`;
       const div = document.createElement("div");
@@ -61,7 +119,11 @@ function YouTubeBackgroundPlayer({ youtubeId, isActive }) {
             onReady: (event) => {
               event.target.mute();
               event.target.setPlaybackQuality("hd1080");
-              event.target.playVideo();
+              if (isActiveRef.current) {
+                event.target.playVideo();
+              } else {
+                event.target.pauseVideo();
+              }
               try {
                 if (typeof event.target.unloadModule === "function") {
                   event.target.unloadModule("captions");
@@ -79,31 +141,11 @@ function YouTubeBackgroundPlayer({ youtubeId, isActive }) {
       } catch {}
     };
 
-    if (!window.YT || !window.YT.Player) {
-      if (!document.getElementById("youtube-iframe-api")) {
-        const tag = document.createElement("script");
-        tag.id = "youtube-iframe-api";
-        tag.src = "https://www.youtube.com/iframe_api";
-        const firstScript = document.getElementsByTagName("script")[0];
-        firstScript.parentNode.insertBefore(tag, firstScript);
-      }
-      window.onYouTubeIframeAPIReady = initPlayer;
-      const interval = setInterval(() => {
-        if (window.YT && window.YT.Player) {
-          clearInterval(interval);
-          initPlayer();
-        }
-      }, 100);
-      return () => {
-        isMounted = false;
-        clearInterval(interval);
-      };
-    } else {
-      initPlayer();
-    }
+    const removeQueued = enqueueYouTubeInit(initPlayer);
 
     return () => {
       isMounted = false;
+      removeQueued();
       if (
         playerRef.current &&
         typeof playerRef.current.destroy === "function"
@@ -112,6 +154,7 @@ function YouTubeBackgroundPlayer({ youtubeId, isActive }) {
           playerRef.current.destroy();
         } catch {}
       }
+      playerRef.current = null;
     };
   }, [youtubeId]);
 
