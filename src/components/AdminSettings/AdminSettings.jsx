@@ -28,21 +28,24 @@ export default function AdminSettings() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    loadSettings();
-  }, []);
+    let active = true;
 
-  const loadSettings = async () => {
-    const data = await settingsApi.getSettings();
-    const {
-      postsPerPage: _removedPostsPerPage,
-      enableComments: _removedEnableComments,
-      ...rest
-    } = data || {};
-    const merged = { ...DEFAULT_SETTINGS, ...rest };
-    setSettings(merged);
-    applyDocumentTitle(merged.siteTitle);
-    setIsLoading(false);
-  };
+    async function initSettings() {
+      const data = await settingsApi.getSettings();
+      if (!active) return;
+      const merged = { ...DEFAULT_SETTINGS, ...(data || {}) };
+      delete merged.postsPerPage;
+      delete merged.enableComments;
+      setSettings(merged);
+      applyDocumentTitle(merged.siteTitle);
+      setIsLoading(false);
+    }
+
+    initSettings();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;

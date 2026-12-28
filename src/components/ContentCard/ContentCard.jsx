@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import "./ContentCard.css";
 
 export default function ContentCard({
@@ -8,12 +8,9 @@ export default function ContentCard({
   link,
   imageUrl,
 }) {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState(null);
 
-  useEffect(() => {
-    setImgFailed(false);
-  }, [imageUrl]);
-
+  const imgFailed = Boolean(imageUrl) && failedUrl === imageUrl;
   const showImage = Boolean(imageUrl) && !imgFailed;
 
   const cardContent = (
@@ -24,7 +21,7 @@ export default function ContentCard({
             src={imageUrl}
             alt={title}
             className="card-media__img"
-            onError={() => setImgFailed(true)}
+            onError={() => setFailedUrl(imageUrl)}
           />
         </div>
       ) : (

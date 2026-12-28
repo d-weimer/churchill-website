@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-
 import "./MainBackground.css";
 import { settingsApi } from "../../data/settingsData";
 import { SETTINGS_UPDATED_EVENT } from "../AdminSettings/AdminSettings";
@@ -15,7 +14,7 @@ function getYouTubeId(url) {
 function getVimeoId(url) {
   if (!url) return null;
   const regExp =
-    /(?:vimeo\.com\/(?:channels\/(?:\w+\/)?|groups\/[^\/]+\/videos\/|album\/[^\/]+\/video\/|video\/|manage\/videos\/)?|player\.vimeo\.com\/video\/)([0-9]+)/;
+    /(?:vimeo\.com\/(?:channels\/(?:\w+)\/|groups\/[^/]+\/videos\/|album\/[^/]+\/video\/|video\/|manage\/videos\/)?|player\.vimeo\.com\/video\/)([0-9]+)/;
   const match = url.match(regExp);
   if (match && match[1]) return match[1];
   const fallback = url.match(/([0-9]{6,})/);
@@ -65,59 +64,58 @@ export default function MainBackground({ activeIndex }) {
     };
   }, []);
 
+  const currentIndex =
+    typeof activeIndex === "number" && activeIndex >= 0 && activeIndex <= 4
+      ? activeIndex
+      : 0;
+  const url = customVideos[currentIndex] || "";
+  const youtubeId = getYouTubeId(url);
+  const vimeoId = getVimeoId(url);
+
   return (
     <div className="main-background">
-      {[0, 1, 2, 3, 4].map((index) => {
-        const url = customVideos[index] || "";
-        const youtubeId = getYouTubeId(url);
-        const vimeoId = getVimeoId(url);
-        const isActive = index === activeIndex;
-
-        return (
-          <div
-            key={index}
-            className={`main-background__layer ${isActive ? "is-active" : ""}`}
-          >
-            {youtubeId ? (
-              <div className="main-background__iframe-wrapper">
-                <iframe
-                  className="main-background__youtube"
-                  src={buildYouTubeEmbedUrl(youtubeId)}
-                  title={`Background ${index}`}
-                  allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-                  tabIndex="-1"
-                  frameBorder="0"
-                />
-                <div className="main-background__interaction-barrier" />
-              </div>
-            ) : vimeoId ? (
-              <div className="main-background__iframe-wrapper">
-                <iframe
-                  className="main-background__youtube"
-                  src={`https://player.vimeo.com/video/${vimeoId}?autoplay=1&autopause=0&muted=1&loop=1&background=1&transparent=0`}
-                  title={`Background ${index}`}
-                  allow="autoplay; fullscreen; picture-in-picture"
-                  tabIndex="-1"
-                  frameBorder="0"
-                />
-                <div className="main-background__interaction-barrier" />
-              </div>
-            ) : url ? (
-              <video
-                className="main-background__video"
-                src={url}
-                autoPlay
-                loop
-                muted
-                playsInline
-                preload="auto"
-              />
-            ) : (
-              <div className="main-background__fallback" />
-            )}
+      <div
+        key={`${currentIndex}-${url}`}
+        className="main-background__layer is-active"
+      >
+        {youtubeId ? (
+          <div className="main-background__iframe-wrapper">
+            <iframe
+              className="main-background__youtube"
+              src={buildYouTubeEmbedUrl(youtubeId)}
+              title={`Background ${currentIndex}`}
+              allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+              tabIndex="-1"
+              frameBorder="0"
+            />
+            <div className="main-background__interaction-barrier" />
           </div>
-        );
-      })}
+        ) : vimeoId ? (
+          <div className="main-background__iframe-wrapper">
+            <iframe
+              className="main-background__youtube"
+              src={`https://player.vimeo.com/video/${vimeoId}?autoplay=1&autopause=0&muted=1&loop=1&background=1&transparent=0`}
+              title={`Background ${currentIndex}`}
+              allow="autoplay; fullscreen; picture-in-picture"
+              tabIndex="-1"
+              frameBorder="0"
+            />
+            <div className="main-background__interaction-barrier" />
+          </div>
+        ) : url ? (
+          <video
+            className="main-background__video"
+            src={url}
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload="auto"
+          />
+        ) : (
+          <div className="main-background__fallback" />
+        )}
+      </div>
       <div className="main-background__overlay" />
     </div>
   );

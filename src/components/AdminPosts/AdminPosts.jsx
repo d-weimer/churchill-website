@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 
 import "./AdminPosts.css";
 import AdminNewPostModal from "../AdminNewPostModal/AdminNewPostModal";
@@ -18,20 +18,32 @@ export default function AdminPosts() {
     content: "",
   });
 
-  const loadPosts = async () => {
+  const loadPosts = useCallback(async () => {
     const data = await postsApi.getPosts({ includeDrafts: true });
     setPosts(data);
-  };
+  }, []);
 
   useEffect(() => {
-    loadPosts();
-    window.addEventListener(POSTS_UPDATED_EVENT, loadPosts);
-    window.addEventListener("storage", loadPosts);
-    return () => {
-      window.removeEventListener(POSTS_UPDATED_EVENT, loadPosts);
-      window.removeEventListener("storage", loadPosts);
+    let active = true;
+
+    postsApi.getPosts({ includeDrafts: true }).then((data) => {
+      if (active) {
+        setPosts(data);
+      }
+    });
+
+    const handleExternalUpdate = () => {
+      loadPosts();
     };
-  }, []);
+
+    window.addEventListener(POSTS_UPDATED_EVENT, handleExternalUpdate);
+    window.addEventListener("storage", handleExternalUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener(POSTS_UPDATED_EVENT, handleExternalUpdate);
+      window.removeEventListener("storage", handleExternalUpdate);
+    };
+  }, [loadPosts]);
 
   const handleOpenCreateModal = () => {
     setEditingId(null);
