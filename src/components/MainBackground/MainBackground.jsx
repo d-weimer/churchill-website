@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import "./MainBackground.css";
 import { settingsApi } from "../../data/settingsData";
+import { SETTINGS_UPDATED_EVENT } from "../AdminSettings/AdminSettings";
 
 function getYouTubeId(url) {
   if (!url) return null;
@@ -139,8 +140,12 @@ export default function MainBackground({ activeIndex }) {
 
   useEffect(() => {
     loadVideos();
+    window.addEventListener(SETTINGS_UPDATED_EVENT, loadVideos);
     window.addEventListener("storage", loadVideos);
-    return () => window.removeEventListener("storage", loadVideos);
+    return () => {
+      window.removeEventListener(SETTINGS_UPDATED_EVENT, loadVideos);
+      window.removeEventListener("storage", loadVideos);
+    };
   }, []);
 
   return (

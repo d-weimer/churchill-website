@@ -56,6 +56,11 @@ export const settingsApi = {
       siteTitle: newSettings.siteTitle,
       siteTagline: newSettings.siteTagline,
       maintenanceMode: Boolean(newSettings.maintenanceMode),
+      writingVideoUrl: (newSettings.writingVideoUrl || "").trim(),
+      voiceVideoUrl: (newSettings.voiceVideoUrl || "").trim(),
+      filmVideoUrl: (newSettings.filmVideoUrl || "").trim(),
+      musicVideoUrl: (newSettings.musicVideoUrl || "").trim(),
+      galleryVideoUrl: (newSettings.galleryVideoUrl || "").trim(),
       socials: {
         instagram: newSettings.socials?.instagram || "",
         youtube: newSettings.socials?.youtube || "",
