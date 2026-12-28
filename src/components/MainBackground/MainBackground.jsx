@@ -67,26 +67,31 @@ function getVimeoId(url) {
 function YouTubeBackgroundPlayer({ youtubeId, isActive }) {
   const containerRef = useRef(null);
   const playerRef = useRef(null);
+  const isReadyRef = useRef(false);
   const isActiveRef = useRef(isActive);
 
-  useEffect(() => {
-    isActiveRef.current = isActive;
-    const player = playerRef.current;
-    if (!player) return;
+  const syncPlayback = (player, active) => {
+    if (!player || !isReadyRef.current) return;
     try {
-      if (isActive) {
+      if (active) {
         player.mute?.();
         player.playVideo?.();
       } else {
         player.pauseVideo?.();
       }
     } catch {}
+  };
+
+  useEffect(() => {
+    isActiveRef.current = isActive;
+    syncPlayback(playerRef.current, isActive);
   }, [isActive, youtubeId]);
 
   useEffect(() => {
     if (!youtubeId || !containerRef.current) return;
 
     let isMounted = true;
+    isReadyRef.current = false;
 
     const initPlayer = () => {
       if (!isMounted || !containerRef.current || !window.YT?.Player) return;
@@ -98,11 +103,16 @@ function YouTubeBackgroundPlayer({ youtubeId, isActive }) {
       div.style.height = "100%";
       containerRef.current.appendChild(div);
 
+      const origin =
+        typeof window !== "undefined" && window.location?.origin
+          ? window.location.origin
+          : undefined;
+
       try {
         playerRef.current = new window.YT.Player(divId, {
           videoId: youtubeId,
           playerVars: {
-            autoplay: 1,
+            autoplay: isActiveRef.current ? 1 : 0,
             mute: 1,
             loop: 1,
             playlist: youtubeId,
@@ -114,16 +124,14 @@ function YouTubeBackgroundPlayer({ youtubeId, isActive }) {
             iv_load_policy: 3,
             cc_load_policy: 0,
             playsinline: 1,
+            enablejsapi: 1,
+            ...(origin ? { origin } : {}),
           },
           events: {
             onReady: (event) => {
-              event.target.mute();
-              event.target.setPlaybackQuality("hd1080");
-              if (isActiveRef.current) {
-                event.target.playVideo();
-              } else {
-                event.target.pauseVideo();
-              }
+              if (!isMounted) return;
+              isReadyRef.current = true;
+              syncPlayback(event.target, isActiveRef.current);
               try {
                 if (typeof event.target.unloadModule === "function") {
                   event.target.unloadModule("captions");
@@ -132,7 +140,10 @@ function YouTubeBackgroundPlayer({ youtubeId, isActive }) {
               } catch {}
             },
             onStateChange: (event) => {
-              if (event.data === window.YT.PlayerState.ENDED) {
+              if (
+                event.data === window.YT.PlayerState.ENDED &&
+                isActiveRef.current
+              ) {
                 event.target.playVideo();
               }
             },
@@ -145,6 +156,7 @@ function YouTubeBackgroundPlayer({ youtubeId, isActive }) {
 
     return () => {
       isMounted = false;
+      isReadyRef.current = false;
       removeQueued();
       if (
         playerRef.current &&
